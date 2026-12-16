@@ -553,11 +553,11 @@ function stepAction(s, can) {
   return `<button class="btn sm" data-done="${n}">Marquer comme fait</button>`;
 }
 
-ROUTES.orga = ([id, tab]) => {
+ROUTES.orga = ([id, tab, sub, sub2]) => {
   const list = D.orga || [], g = D.meta.google, can = !STATIC && g && g.configured;
   if (STATIC && ['new', 'fin', 'plan', 'annonce', 'psp'].includes(id)) { location.hash = '#/orga'; return; }
   if (STATIC && id && !['nmr', 'ceremonie', 'selections', 'lc', 'lsc', 'hist'].includes(id) && !list.some(o => o.id === id)) { location.hash = '#/orga'; return; }
-  if (id === 'hist') return histPage(tab);
+  if (id === 'hist') return histPage(tab, sub, sub2);
   if (id === 'new') return newCompPage(+tab, can);
   if (id === 'nmr') return nmrPage(can);
   if (id === 'ceremonie') return ceremonyPage(can);
@@ -568,7 +568,7 @@ ROUTES.orga = ([id, tab]) => {
   if (id === 'selections') return selectionsPage(can);
   if (id === 'lc' || id === 'lsc') return leagueCupHub(id.toUpperCase(), can);
   if (id && list.find(o => o.id === id)?.data?.format === 'lp') return lpPage(list.find(o => o.id === id), can, tab);
-  if (id) return tab === 'favoris' ? favorisPage(list.find(o => o.id === id)) : orgaPage(list.find(o => o.id === id), can);
+  if (id) return tab === 'favoris' ? favorisPage(list.find(o => o.id === id)) : orgaPage(list.find(o => o.id === id), can, tab === 'phase' ? sub : null);
   const steps = D.calendar.steps || [], cur = curStep(), uafSeason = D.meta.season, uafId = orgaId('UAF', uafSeason);
   const curS = steps.find(s => +s.n === cur);
   setView(`${head(STATIC ? 'En direct' : 'Organisation', STATIC ? `Saison ${esc(D.meta.season || '')} : les compétitions en cours et terminées, avec les poules, les tableaux et les cotes des favoris. Mis à jour à chaque publication (${esc(D.meta.published_at || '')}).` : `Saison ${esc(D.meta.season || '')} : le Calendrier décide de l’étape en cours. Chaque étape se crée, se joue et se clôture ici ; à la fin d’une étape, le Calendrier passe tout seul à la suivante.`)}
@@ -840,56 +840,107 @@ function histFights(name, season = D.meta.season) {
   return D.fights.filter(f => f.season === season && (name === 'League Phase' ? /League Div \d+$/.test(f.comp || '') : f.comp === name)).slice().reverse();
 }
 const histHas = s => s.code && s.code !== '—' && histFights(histName(s)).length > 0;
-function histPage(name) {
+function histPage(name, sel, sub) {
   name = name || ''; const season = D.meta.season, all = histFights(name, season);
-  const back = `<div class="crumbs"><a href="#/orga">Organisation</a> › ${esc(name)} ${esc(season)}</div>`;
+  const back = `<div class="crumbs"><a href="#/orga">Organisation</a> › ${name === 'League Phase' && sel ? `<a href="#/orga/hist/League%20Phase">League Phase</a> › ${esc(sel)}` : esc(name)} ${esc(season)}</div>`;
   if (!all.length) return setView(back + head(esc(name), 'Aucun combat enregistré pour cette compétition cette saison.'));
   const pal = D.palmares.find(p => String(p.Saison) === season && p['Compétition'] === name);
-  const comps = uniq(all.map(f => f.comp));
-  const block = comp => {
-    const fs = all.filter(f => f.comp === comp), phases = uniq(fs.map(f => f.phase || ''));
-    const m = f => ({ phase: f.phase, a: f.a, b: f.b, fight: f });
-    const out = [];
-    // ligue (journées J1, J2…)
-    const J = phases.filter(p => /^J\d+$/.test(p));
-    if (J.length) {
-      const names = uniq(fs.filter(f => /^J\d+$/.test(f.phase || '')).flatMap(f => [f.a, f.b]));
-      const table = lpStandings({ names, comp }, fs);
-      out.push(`<table class="t pool"><thead><tr><th>#</th><th>Combattant</th><th class="n">J</th><th class="n">Pts</th><th class="n">Diff</th><th class="n">V-N-D</th></tr></thead><tbody>${table.map((r, i) => `<tr><td>${i + 1}</td><td><div class="who">${av(r.name, 22)}${fl(r.name)}</div></td><td class="n">${r.j}</td><td class="n"><b>${r.pts}</b></td><td class="n">${r.diff > 0 ? '+' : ''}${r.diff}</td><td class="n">${wdl(r.w, r.d, r.l)}</td></tr>`).join('')}</tbody></table>`);
-      out.push(pastRounds(J.sort((a, b) => +a.slice(1) - +b.slice(1)).map(p => ({ t: p, ms: fs.filter(f => f.phase === p).map(m) }))));
-    }
-    // poules « Poule A - Tour 1 »
-    const G = uniq(phases.map(p => /^Poule (\S+) - Tour \d+$/.exec(p)?.[1]).filter(Boolean)).sort();
-    if (G.length) {
-      const cfg = { groups: Object.fromEntries(G.map(g => [g, uniq(fs.filter(f => (f.phase || '').startsWith(`Poule ${g} - `)).flatMap(f => [f.a, f.b]))])) };
-      out.push(`<div class="grid g4 pools">${G.map(g => `<section class="card"><div class="chead"><h2>Poule ${esc(g)}</h2></div><table class="t pool"><thead><tr><th>#</th><th>Combattant</th><th class="n">Pts</th><th class="n">Diff</th><th class="n">V-N-D</th></tr></thead><tbody>${standings(cfg, g, fs).map((r, i) => `<tr><td>${i + 1}</td><td><div class="who">${av(r.name, 22)}${fl(r.name)}</div></td><td class="n"><b>${r.pts}</b></td><td class="n">${r.diff > 0 ? '+' : ''}${r.diff}</td><td class="n">${wdl(r.w, r.d, r.l)}</td></tr>`).join('')}</tbody></table></section>`).join('')}</div>`);
-      const T = uniq(phases.map(p => /^Poule \S+ - Tour (\d+)$/.exec(p)?.[1]).filter(Boolean)).sort((a, b) => a - b);
-      out.push(pastRounds(T.map(t => ({ t: `Tour ${t}`, ms: fs.filter(f => new RegExp(`^Poule \\S+ - Tour ${t}$`).test(f.phase || '')).map(m) }))));
-    }
-    // tableau final
-    const KOp = KO_ALL.filter(k => phases.includes(k));
-    if (KOp.length) out.push(`<div class="bracket bh" style="grid-template-columns:repeat(${KOp.length},minmax(0,1fr))">${KOp.map(k => `<h3>${k}</h3>`).join('')}</div><div class="bracket" style="grid-template-columns:repeat(${KOp.length},minmax(0,1fr))">${KOp.map(k => `<div class="bcol">${fs.filter(f => f.phase === k).map(f => matchRow(m(f), 'bo', false)).join('')}</div>`).join('')}</div>`);
-    // le reste (Play-In, play-off, repêchages, phases nommées autrement)
-    const other = phases.filter(p => !/^J\d+$/.test(p) && !/^Poule \S+ - Tour \d+$/.test(p) && !KOp.includes(p));
-    if (other.length) out.push(pastRounds(other.map(p => ({ t: p || 'Sans phase', ms: fs.filter(f => (f.phase || '') === p).map(m) })), 'bo'));
-    return `<section class="card mt"><div class="chead"><h2>${esc(comp)}</h2><span class="muted sm">${fs.length} combats</span></div>${out.join('')}</section>`;
-  };
-  setView(`${back}<section class="hero"><div class="eyebrow">${esc(name)} · ${esc(season)}</div><h1>${pal?.winner ? 'Terminée' : 'Résultats'}</h1>
-      <div class="row"><span>${all.length} combats · jouée avant le suivi dans le viewer : résultats tirés de l’Historique</span></div></section>
-    ${pal?.winner ? `<section class="banner" style="--c:var(--accent)"><div class="lead">${D.fBy.has(pal.winner) ? av(pal.winner, 70) : ''}<div><div class="eyebrow" style="font:700 13px var(--cond);letter-spacing:.2em;color:var(--accent)">VAINQUEUR</div><h1>${esc(pal.winner)}</h1>${pal.Finaliste ? `<div class="muted">Finaliste : ${D.fBy.has(pal.Finaliste) ? fl(pal.Finaliste) : esc(pal.Finaliste)}</div>` : ''}</div></div></section>` : ''}
-    ${comps.map(block).join('')}`);
-}
+  const m = f => ({ phase: f.phase, a: f.a, b: f.b, fight: f });
+  const ligTable = (comp, fs) => { const names = uniq(fs.filter(f => /^J\d+$/.test(f.phase || '')).flatMap(f => [f.a, f.b])); return lpStandings({ names, comp }, fs); };
+  const ligHtml = rows => `<table class="t pool"><thead><tr><th>#</th><th>Combattant</th><th class="n">J</th><th class="n">Pts</th><th class="n">Diff</th><th class="n">V-N-D</th></tr></thead><tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td><div class="who">${av(r.name, 22)}${fl(r.name)}</div></td><td class="n">${r.j}</td><td class="n"><b>${r.pts}</b></td><td class="n">${r.diff > 0 ? '+' : ''}${r.diff}</td><td class="n">${wdl(r.w, r.d, r.l)}</td></tr>`).join('')}</tbody></table>`;
+  const hero = (title, sub2, steps = '') => `<section class="hero"><div class="eyebrow">${esc(name)} · ${esc(season)}</div><h1>${esc(title)}</h1>${steps}<div class="row"><span>${sub2}</span></div></section>`;
 
-function orgaPage(o, can) {
+  /* ── League Phase : une carte par ligue, puis la ligue choisie ── */
+  if (name === 'League Phase') {
+    const leagueOf = c => c.replace(/ Div \d+$/, '');
+    const leagues = uniq(all.map(f => leagueOf(f.comp)));
+    if (!sel || !leagues.includes(sel)) {
+      const cards = leagues.map(L => {
+        const divs = uniq(all.filter(f => leagueOf(f.comp) === L).map(f => f.comp)).sort();
+        const u = D.fBy.get(all.find(f => leagueOf(f.comp) === L)?.a)?.universe;
+        const n = all.filter(f => leagueOf(f.comp) === L).length;
+        return `<a class="card lgcard" href="#/orga/hist/League%20Phase/${enc(L)}" style="--c:${uc(u)}"><div class="chead"><h2>${esc(L)}</h2><span class="muted sm">${divs.length} division${divs.length > 1 ? 's' : ''} · ${n} combats</span></div>
+          ${divs.map(c => { const fs = all.filter(f => f.comp === c), t = ligTable(c, fs), J = uniq(fs.map(f => f.phase)).filter(p => /^J\d+$/.test(p || '')).length; return `<div class="lgdiv"><span class="muted sm">${esc(c.replace(L, '').trim() || 'Div 1')} · J${J}</span><span>${t[0] ? `${av(t[0].name, 22)} <b>${esc(t[0].name)}</b> <span class="muted sm">${t[0].pts} pts</span>` : ''}</span></div>`; }).join('')}
+          <div class="lggo">Voir la ligue →</div></a>`;
+      }).join('');
+      return setView(`${back}${hero('Les ligues', `${all.length} combats · ${leagues.length} ligues · clique sur une ligue pour ses classements et ses journées`)}<div class="grid g3 lggrid">${cards}</div>`);
+    }
+    const fsL = all.filter(f => leagueOf(f.comp) === sel), divs = uniq(fsL.map(f => f.comp)).sort();
+    const Js = uniq(fsL.map(f => f.phase)).filter(p => /^J\d+$/.test(p || '')).sort((a, b) => +a.slice(1) - +b.slice(1));
+    const cur = Js.includes(sub) ? sub : Js[Js.length - 1], N = +String(cur).slice(1);
+    const P = Js.map(j => ({ key: j, label: j, ms: [1], state: 'on' }));
+    const blocks = divs.map(c => {
+      const fs = fsL.filter(f => f.comp === c), upTo = fs.filter(f => !/^J\d+$/.test(f.phase || '') || +f.phase.slice(1) <= N);
+      return `<section class="card mt"><div class="chead"><h2>${esc(c)}</h2><span class="muted sm">classement après ${esc(cur)}</span></div>
+        <div class="grid g-12 ast"><div>${ligHtml(ligTable(c, upTo))}</div><div><h3 class="sm muted" style="margin-bottom:6px">Combats · ${esc(cur)}</h3><div class="matches">${fs.filter(f => f.phase === cur).map(f => matchRow(m(f), 'pool', false)).join('') || '<p class="muted">Pas de combat.</p>'}</div></div></div></section>`;
+    }).join('');
+    return setView(`${back}${hero(sel, `${divs.length} division${divs.length > 1 ? 's' : ''} · journée affichée : ${esc(cur)}`, phaseSteps(P, cur, k => `#/orga/hist/League%20Phase/${enc(sel)}/${k}`))}${blocks}`);
+  }
+
+  /* ── autres compétitions : une étape par phase, dans l'ordre où elles ont été jouées ── */
+  const fs = all;
+  const keyOf = f => { const p = f.phase || ''; if (/^Poule \S+ - Tour \d+$/.test(p)) return 'Tour ' + tourOf(p); return p || 'Sans phase'; };
+  const keys = uniq(fs.map(keyOf));
+  const order = k => { const i = KO_ALL.indexOf(k); return i >= 0 ? 100 + i : k === 'Play-In' ? 0 : /^Tour \d+$/.test(k) ? 10 + +k.slice(5) : /Play-?off/i.test(k) ? 50 : 20 + keys.indexOf(k); };
+  keys.sort((a, b) => order(a) - order(b));
+  const P = keys.map(k => ({ key: k, label: KO_ALL.includes(k) ? k.replace(' de finale', '') : k, ms: [1], state: 'on' }));
+  const cur = keys.includes(sel) ? sel : keys[keys.length - 1];
+  const KOp = KO_ALL.filter(k => keys.includes(k));
+  const G = uniq(fs.map(f => /^Poule (\S+) - Tour \d+$/.exec(f.phase || '')?.[1]).filter(Boolean)).sort();
+  let main = '', side = '';
+  if (KOp.includes(cur)) {
+    const from = KOp.slice(KOp.indexOf(cur));
+    main = `<section class="card"><div class="chead"><h2>Tableau à partir des ${esc(cur.replace(' de finale', '').toLowerCase())}</h2></div>${bracketHtml(from, from.map(k => fs.filter(f => f.phase === k).map(m)))}</section>`;
+  } else {
+    main = `<section class="card"><div class="chead"><h2>Combats · ${esc(cur)}</h2><span class="muted sm">${fs.filter(f => keyOf(f) === cur).length} combats</span></div><div class="grid g2">${
+      (/^Tour \d+$/.test(cur) && G.length ? G.map(g => `<div><h3 class="sm muted">Poule ${esc(g)}</h3><div class="matches">${fs.filter(f => f.phase === `Poule ${g} - ${cur}`).map(f => matchRow(m(f), 'pool', false)).join('')}</div></div>`).join('')
+        : `<div class="matches" style="grid-column:1/-1">${fs.filter(f => keyOf(f) === cur).map(f => matchRow(m(f), /^J\d|^Poules? /.test(cur) ? 'pool' : 'bo', false)).join('')}</div>`)}</div></section>`;
+  }
+  // état des poules / de la ligue à cette phase
+  if (G.length) {
+    const tmax = /^Tour \d+$/.test(cur) ? +cur.slice(5) : order(cur) < 10 ? 0 : Infinity;
+    if (tmax) {
+      const cfg = { groups: Object.fromEntries(G.map(g => [g, uniq(fs.filter(f => (f.phase || '').startsWith(`Poule ${g} - `)).flatMap(f => [f.a, f.b]))])) };
+      const fsAt = fs.filter(f => !/^Poule .+ - Tour \d+$/.test(f.phase || '') || tourOf(f.phase) <= tmax);
+      side = `<div class="sect"><h2>Poules${tmax !== Infinity ? ` · après le tour ${tmax}` : ''}</h2></div><div class="grid g4 pools">${G.map(g => `<section class="card"><div class="chead"><h2>Poule ${esc(g)}</h2></div>${poolTable(standings(cfg, g, fsAt))}</section>`).join('')}</div>`;
+    }
+  }
+  const Js = keys.filter(k => /^J\d+$/.test(k));
+  if (Js.length && /^J\d+$/.test(cur)) side += `<section class="card mt"><div class="chead"><h2>Classement après ${esc(cur)}</h2></div>${ligHtml(ligTable(name, fs.filter(f => !/^J\d+$/.test(f.phase || '') || +f.phase.slice(1) <= +cur.slice(1))))}</section>`;
+  setView(`${back}${hero(pal?.winner ? 'Terminée' : 'Résultats', `${all.length} combats · jouée avant le suivi dans le viewer : résultats tirés de l’Historique`, phaseSteps(P, cur, k => `#/orga/hist/${enc(name)}/${enc(k)}`))}
+    ${pal?.winner ? `<section class="banner" style="--c:var(--accent)"><div class="lead">${D.fBy.has(pal.winner) ? av(pal.winner, 70) : ''}<div><div class="eyebrow" style="font:700 13px var(--cond);letter-spacing:.2em;color:var(--accent)">VAINQUEUR</div><h1>${esc(pal.winner)}</h1>${pal.Finaliste ? `<div class="muted">Finaliste : ${D.fBy.has(pal.Finaliste) ? fl(pal.Finaliste) : esc(pal.Finaliste)}</div>` : ''}</div></div></section>` : ''}
+    ${main}${side}`);
+}
+// phases d'une compétition suivie : Play-In, tours de poule, play-off, tours du tableau
+function orgaPhases(cfg, st) {
+  const P = [];
+  const pi = st.playin ? st.pi : st.fs.filter(f => f.phase === 'Play-In').map(f => ({ phase: 'Play-In', a: f.a, b: f.b, fight: f }));
+  if (pi.length) P.push({ key: 'pi', label: 'Play-In', kind: 'pi', ms: pi, state: pi.every(m => m.fight) ? 'on' : 'nx' });
+  for (const t of st.tours) P.push({ key: 't' + t.t, label: `Tour ${t.t}`, kind: 'tour', t: t.t, ms: st.G.flatMap(g => t.groups[g].map(m => ({ ...m, lab: `Poule ${g}` }))), state: t.done ? 'on' : t.started ? 'nx' : '' });
+  if (st.G.length && !st.pools) P.push({ key: 'po', label: PO, kind: 'po', ms: st.playoff, state: st.poDone ? 'on' : st.playoff.length ? 'nx' : '' });
+  st.KO.forEach((k, r) => { const ms = st.rounds[r] || []; P.push({ key: 'k' + r, label: k.replace(' de finale', ''), kind: 'ko', r, ms: ms.filter(m => m.a || m.b), state: ms.length && ms.every(m => m.fight || m.bye) ? 'on' : ms.some(m => m.a && m.b) ? 'nx' : '' }); });
+  return P;
+}
+const phaseCur = P => (P.find(p => p.state === 'nx') || [...P].reverse().find(p => p.state === 'on') || P[0] || {}).key;
+const phaseSteps = (P, sel, href) => `<div class="steps">${P.map(p => (p.ms.length ? `<a href="${href(p.key)}" class="${p.state} ${p.key === sel ? 'sel' : ''}">${esc(p.label)}</a>` : `<span class="${p.state}">${esc(p.label)}</span>`)).join('')}</div>`;
+const bracketHtml = (names, rounds) => `<div class="bracket bh" style="grid-template-columns:repeat(${names.length},minmax(0,1fr))">${names.map(k => `<h3>${esc(k)}</h3>`).join('')}</div><div class="bracket" style="grid-template-columns:repeat(${names.length},minmax(0,1fr))">${rounds.map(ms => `<div class="bcol">${ms.map(m => matchRow(m, 'bo', false)).join('')}</div>`).join('')}</div>`;
+const poolTable = (rows, pos) => `<table class="t pool"><thead><tr><th>#</th><th>Combattant</th><th class="n">Pts</th><th class="n">Diff</th><th class="n">V-N-D</th></tr></thead><tbody>
+    ${rows.map((r, i) => `<tr class="${pos ? pos(i) : ''}"><td>${i + 1}</td><td><div class="who">${av(r.name, 22)}${fl(r.name)}</div></td><td class="n"><b>${r.pts}</b></td><td class="n">${r.diff > 0 ? '+' : ''}${r.diff}</td><td class="n">${wdl(r.w, r.d, r.l)}</td></tr>`).join('')}</tbody></table>`;
+const tourOf = ph => +(/ - Tour (\d+)$/.exec(ph || '')?.[1] || 0);
+
+function orgaPage(o, can, sel) {
   if (!o) return setView(head('Compétition introuvable', '<a href="#/orga">Retour</a>'));
   const cfg = o.data, st = compState(cfg);
+  const P = orgaPhases(cfg, st), cur = phaseCur(P);
+  if (!sel || !P.some(p => p.key === sel && p.ms.length)) sel = cur;
+  const ph = P.find(p => p.key === sel), past = sel !== cur;
   const sim = st.champion || (st.playin && !st.G.length) ? [] : simulate(cfg, st);
   const top = sim.slice(0, 10);
   const pos = i => (st.pools ? (i < st.q ? 'q' : 'out') : i < 2 ? 'q' : i < 6 ? 'po' : 'out');
-  const tablesHtml = st.G.map(g => `<section class="card"><div class="chead"><h2>Poule ${g}</h2></div>
-    <table class="t pool"><thead><tr><th>#</th><th>Combattant</th><th class="n">Pts</th><th class="n">Diff</th><th class="n">V-N-D</th></tr></thead><tbody>
-    ${st.tables[g].map((r, i) => `<tr class="${pos(i)}"><td>${i + 1}</td><td><div class="who">${av(r.name, 22)}${fl(r.name)}</div></td><td class="n"><b>${r.pts}</b></td><td class="n">${r.diff > 0 ? '+' : ''}${r.diff}</td><td class="n">${wdl(r.w, r.d, r.l)}</td></tr>`).join('')}
-    </tbody></table></section>`).join('');
+  const tmax = past && ph?.kind === 'tour' ? ph.t : past && ph?.kind === 'pi' ? 0 : Infinity;
+  const fsAt = tmax === Infinity ? st.fs : st.fs.filter(f => !/^Poule .+ - Tour \d+$/.test(f.phase || '') || tourOf(f.phase) <= tmax);
+  const tablesHtml = tmax === 0 ? '' : st.G.map(g => `<section class="card"><div class="chead"><h2>Poule ${g}</h2>${tmax !== Infinity ? `<span class="muted sm">après le tour ${tmax}</span>` : ''}</div>
+    ${poolTable(tmax === Infinity ? st.tables[g] : standings(cfg, g, fsAt), pos)}</section>`).join('');
   // actions possibles
   let action = '';
   const curDone = !st.curTour || st.curTour.done;
@@ -908,21 +959,22 @@ function orgaPage(o, can) {
 
   setView(`<div class="crumbs"><a href="#/orga">Organisation</a> › ${esc(o.comp)} ${esc(o.season)}</div>
     <section class="hero"><div class="eyebrow">${esc(o.comp)} · ${esc(o.season)}</div><h1>${esc(st.stage)}</h1>
-      <div class="steps">${[...(st.playin ? [['Play-In', st.piDone ? 'on' : 'nx']] : []), ...st.tours.map(t => [`Tour ${t.t}`, t.done ? 'on' : t.started ? 'nx' : '']), ...(st.G.length && !st.pools ? [[PO, st.poDone ? 'on' : st.playoff.length ? 'nx' : '']] : [...(st.playin ? [['Poules', st.G.length && st.poolsDone ? 'on' : st.G.length ? 'nx' : '']] : []), ['Tirage', cfg.r16 ? 'on' : st.poolsDone && st.G.length ? 'nx' : '']]), ...st.KO.map((k, r) => [k.replace(' de finale', ''), st.rounds[r]?.every(m => m.fight) ? 'on' : st.rounds[r]?.some(m => m.a && m.b) ? 'nx' : ''])].map(([l, c]) => `<span class="${c}">${esc(l)}</span>`).join('')}</div>
+      ${phaseSteps(P, sel, k => `#/orga/${enc(o.id)}/phase/${k}`)}
       ${st.champion ? '' : `<div class="row"><span>${st.matches.length ? `${st.matches.filter(m => m.fight).length} / ${st.matches.length} combats joués à cette étape` : ''}</span><span>${st.matches.length ? action : ''}</span></div>`}</section>
     ${orgaTabs(o, 'main')}
     ${champ}${closeCard(o, cfg, st, can)}
     <div class="grid g-12 ast">
       <div>
+        ${past ? `<section class="card"><div class="chead"><h2>${esc(ph.label)}</h2><a class="sm" href="#/orga/${enc(o.id)}">← Étape en cours</a></div>
+          ${ph.kind === 'ko' ? bracketHtml(st.KO.slice(ph.r), st.rounds.slice(ph.r)) : `<div class="matches">${ph.ms.map(m => matchRow(m, ph.kind === 'tour' ? 'pool' : 'bo', false)).join('')}</div>`}</section>` : `
         ${st.matches.length ? `<section class="card"><div class="chead"><h2>À jouer · ${esc(st.stage)}</h2>${editable && can ? '<button class="btn ghost sm" id="editPairs">Modifier les affiches</button>' : ''}</div>
           <div class="matches" id="mlist">${st.matches.map(m => matchRow(m, m.phase.startsWith('Poule') ? 'pool' : cfg.team && !cfg.team.duo ? 'team' : 'bo', can)).join('')}</div>
           <p class="muted sm mt">Le résultat est écrit dans l’Historique des combats (date du jour, arène ${esc(cfg.arena || '—')}). Les chiffres entre les noms sont le pronostic du viewer.${cfg.team && !cfg.team.duo ? ` Par équipes : combats dans l’ordre de passage jusqu’à élimination d’une équipe ; score = adversaires éliminés (ex. ${cfg.team.size}/1). Chaque membre compte le combat dans son bilan.` : st.matches[0]?.phase.startsWith('Poule') ? ' Poules : un seul combat, la durée sert au départage (diff = 60 − minutes).' : ' BO3 : écart de 2 manches, ou 1 seule si une manche a dépassé 60 minutes.'}</p></section>` : ''}
-        ${pastToursHtml(st)}
         ${!st.matches.length && !st.champion ? `<section class="card next"><div class="chead"><h2>Prochaine étape</h2></div>
           <p style="margin-bottom:14px">${st.playin && !st.G.length ? (st.piDone ? (cfg.format === 'uaf' ? `Play-In terminé : les ${st.piWinners.length} vainqueurs vont en poules (4 poules suisses de 8, chapeaux par rang).${cfg.udp ? ` Les ${st.piLosers.length} perdants sont gardés pour l’Ultimate Dark Path.` : ' Les perdants sont éliminés.'}` : `Play-In terminé. Les ${st.piWinners.length} vainqueurs rejoignent les ${(cfg.acq || []).length} qualifiés de l’Admiral Cup : ${[...st.piWinners, ...(cfg.acq || [])].map(n => fl(n)).join(', ')}. Tire les 4 poules de 4 (chapeaux par rang, chacun contre chacun, les 2 premiers en quarts).`) : `Play-In en cours : ${st.pi.filter(m => m.fight).length}/${st.pi.length} combats joués (BO3).`) : st.pools && st.poolsDone && !cfg.r16 ? `Les poules sont finies. ${koList.length} qualifiés : ${koList.map(n => fl(n)).join(', ')}. Tire au sort le tableau (quarts en BO3, jamais deux qualifiés de la même poule au premier tour).` : st.usf && !st.brDone ? `Les ${st.brs.length} battle royales sont en cours : ${st.brs.filter(b => b.winner).length} terminée(s). Saisis les éliminations dans chaque battle royale ci-dessous.` : st.ko && !cfg.r16 ? `${koList.length} qualifiés : ${koList.map(n => fl(n)).join(', ')}. Tire au sort le tableau (${st.KO[0].toLowerCase()} en BO3).` : action ? (st.poolsDone ? (st.playoff.length ? 'Les play-off sont terminés : il reste à tirer au sort les 8es de finale.' : 'Les 4 tours de poules sont joués : on peut créer les play-off croisés (3e–6e et 4e–5e de deux poules voisines).') : `Tous les combats du tour ${st.nextTour - 1} sont joués. Tire le tour ${st.nextTour} : appariements suisses dans chaque poule (même niveau de points, jamais de revanche), modifiables avant le premier combat.`) : 'Rien à faire pour l’instant.'}</p>${action.replace('class="btn"', 'class="btn big"')}</section>` : ''}
         ${bracket ? `<section class="card mt"><div class="chead"><h2>Tableau final</h2>${cfg.r16 && !r16Started && can ? '<button class="btn ghost sm" id="redraw">Refaire le tirage</button>' : ''}</div>${bracket}</section>` : ''}
         ${st.playin && st.G.length ? `<section class="card mt"><div class="chead"><h2>Play-In</h2></div><div class="matches">${st.pi.map(m => matchRow(m, 'bo', false)).join('')}</div></section>` : ''}
-        ${st.playoff.length ? `<section class="card mt"><div class="chead"><h2>Play-off</h2></div><div class="matches">${st.playoff.map(m => matchRow(m, 'bo', false)).join('')}</div></section>` : ''}
+        ${st.playoff.length ? `<section class="card mt"><div class="chead"><h2>Play-off</h2></div><div class="matches">${st.playoff.map(m => matchRow(m, 'bo', false)).join('')}</div></section>` : ''}`}
       </div>
       <div>${top.length ? `<section class="card clickable" id="favCard" title="Voir le détail des favoris"><div class="chead"><h2>Top 10 des favoris</h2><a class="sm" href="#/orga/${enc(o.id)}/favoris">Détails →</a></div>
         <table class="t"><thead><tr><th>Combattant</th><th class="n">Titre</th><th class="n">Finale</th><th class="n">${st.ko ? 'Demies' : '8es'}</th></tr></thead><tbody>
@@ -930,7 +982,7 @@ function orgaPage(o, can) {
         </tbody></table><p class="muted sm mt">Chaque combat restant est joué au hasard selon le pronostic du Face-à-Face (BO3 : il faut 2 manches d’écart)${st.ko ? ', tirage du tableau compris' : st.pools ? ', poules et tirage des quarts compris' : ', tours suisses, play-off et tirage des 8es compris'}. Les chiffres bougent à chaque résultat.</p></section>` : ''}</div>
     </div>
     ${st.usf ? brSection(cfg, st, can) : ''}
-    ${st.G.length ? `<div class="sect"><h2>Poules</h2><span>${st.pools ? `vert : qualifié${st.q > 1 ? 's' : ''} pour les quarts · gris : éliminés` : 'vert : 8es directs · moutarde : play-off · gris : éliminés'} · clique sur une affiche pour sa fiche face-à-face</span></div>
+    ${st.G.length && tablesHtml ? `<div class="sect"><h2>Poules${tmax !== Infinity ? ` · après le tour ${tmax}` : ''}</h2><span>${st.pools ? `vert : qualifié${st.q > 1 ? 's' : ''} pour les quarts · gris : éliminés` : 'vert : 8es directs · moutarde : play-off · gris : éliminés'} · clique sur une affiche pour sa fiche face-à-face</span></div>
     <div class="grid g4 pools">${tablesHtml}</div>` : ''}`, () => bindOrga(o, cfg, st, can));
 }
 
