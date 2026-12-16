@@ -647,3 +647,42 @@ table.plan input.bad{border-color:var(--bad,#ef5350)}
 .livebtn .lgo{margin-left:auto;font:700 13px var(--cond);letter-spacing:.08em;text-transform:uppercase;color:#ef4444}
 #nav a.ni.livenav{color:#ff6b6b;font-weight:700;display:flex;align-items:center;gap:9px;background:rgba(239,68,68,.08)}
 #nav a.ni.livenav.on{color:#ff6b6b;border-left-color:#ef4444;background:rgba(239,68,68,.14)}
+
+/* Visuels Instagram (admin) */
+.mb{margin-bottom:14px}
+.vis{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,560px);gap:16px;align-items:start}
+.vctl{display:grid;gap:12px;min-width:0}
+.vprev{position:sticky;top:12px}
+.vprev canvas{width:100%;height:auto;display:block;border:1px solid var(--line);background:#0c0c0e}
+.vrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+.vrow>label{min-width:96px;font:700 12.5px var(--cond);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.vrow input[type=text]{flex:1;min-width:120px}
+.vrow input.grow,.vrow .grow{flex:1}
+.vrow.vsl>label{min-width:0}
+.vrow input[type=range]{width:110px}
+.vslot{padding:8px 0;border-bottom:1px solid var(--line)}
+.vslot:last-child{border-bottom:0}
+.vths{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.vth{display:flex;flex-direction:column;align-items:center;gap:2px;width:84px;padding:4px;background:var(--panel2);border:1px solid var(--line2);border-radius:var(--r);cursor:pointer}
+.vth img{width:74px;height:90px;object-fit:contain;background:repeating-conic-gradient(rgba(127,127,127,.18) 0 25%,transparent 0 50%) 0 0/12px 12px}
+.vth span{font:600 11px var(--cond);color:var(--muted);max-width:76px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vth.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.vmore{width:100%}
+@media (max-width:1100px){.vis{grid-template-columns:1fr}.vprev{position:static}}
+
+/* Stats */
+.stbig{font:800 34px/1.1 var(--cond);margin-top:2px}
+.stbig.pos{color:var(--good)} .stbig.neg{color:var(--bad)}
+.stsub{color:var(--muted);font-size:13px;margin-top:4px}
+.calib{position:relative;height:12px;background:var(--panel2);border:1px solid var(--line2)}
+.calib b{position:absolute;left:0;top:0;bottom:0;background:var(--accent);opacity:.75}
+.calib i{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text)}
+table.uvu td,table.uvu th{text-align:center;padding:6px 8px}
+table.uvu td .sm{font-size:11px}
+
+/* Discord (admin) */
+.dc-prev{max-height:420px;overflow:auto;background:#313338;color:#dbdee1;padding:12px;border-radius:6px;margin-top:8px}
+.dc-c{margin-bottom:6px}
+.dc-e{background:#2b2d31;border-left:4px solid #888;border-radius:4px;padding:8px 12px;margin:6px 0;line-height:1.45}
+.dc-t{display:block;color:#fff;margin-bottom:4px}
+.dc-hr{border:0;border-top:1px dashed #555;margin:10px 0}
