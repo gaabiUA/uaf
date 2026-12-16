@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<script>window.UAF_STATIC = true;</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UAF Viewer</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23e3b23c'/%3E%3Cpath d='M16 14h8v22a8 8 0 0 0 16 0V14h8v22a16 16 0 0 1-32 0z' fill='%23111'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/barlow-condensed-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="boot" class="boot"><div class="spin"></div><p>Lecture du classeur…</p></div>
+
+<div class="app" id="app" hidden>
+  <aside class="side" id="side">
+    <a class="brand" href="#/">
+      <svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true"><path d="M0 0h64v52L52 64H0z" fill="var(--accent)"/><path d="M17 13h8v23a7 7 0 0 0 14 0V13h8v23a15 15 0 0 1-30 0z" fill="#111"/></svg>
+      <span><b>UAF</b><em>Viewer</em><small id="brandSeason"></small></span>
+    </a>
+    <nav id="nav"></nav>
+    <div class="side-foot">
+      <div id="fileInfo"></div>
+      <button class="btn ghost sm" id="reloadBtn" title="Relire le fichier xlsx">↻ Recharger</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <button class="burger" id="burger" aria-label="Menu">☰</button>
+      <div class="gs">
+        <input id="gs" type="search" autocomplete="off" placeholder="Chercher un combattant ou une page…  ( / )">
+        <div id="gsr" class="gsr" hidden></div>
+      </div>
+      <button class="btn ghost sm" id="themeBtn" title="Thème clair / sombre">◐</button>
+    </header>
+    <main id="view" class="view"></main>
+  </div>
+</div>
+<script src="app.js"></script>
+<script src="orga.js"></script>
+</body>
+</html>
