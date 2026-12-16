@@ -785,3 +785,16 @@ a.lgcard:hover{border-color:var(--c);transform:translateY(-1px)}
 .wr-f{display:flex;justify-content:space-between;gap:10px;margin:16px 0 4px;font:700 12px var(--cond);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 .wr-links{display:flex;flex-wrap:wrap;gap:6px}
 @media (max-width:800px){.wr-tiles,.wr-aws{grid-template-columns:repeat(2,minmax(0,1fr))}.wr-h h1{font-size:38px}}
+/* post de journée */
+.dgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dth{position:relative;display:block;cursor:pointer;border:1px solid var(--line)}
+.dth:hover{border-color:var(--accent)}
+.dth canvas{width:100%;height:auto;display:block;background:#0c0c0e}
+.dth span{position:absolute;left:6px;top:6px;background:var(--accent);color:var(--accent-ink);font:800 13px var(--cond);padding:1px 7px}
+.dlist{display:flex;flex-direction:column;gap:4px}
+.drow{display:flex;align-items:center;gap:6px;padding:6px 8px;background:var(--panel2);border-left:3px solid var(--line2)}
+.drow.big{border-left-color:var(--accent)}
+.drow>b{min-width:22px;font:800 15px var(--cond)}
+label.dq{display:block;padding:6px 8px;margin-bottom:4px;background:var(--panel2);cursor:pointer;font-size:14px}
+textarea.dcap{width:100%;font:500 13px/1.5 var(--body);background:var(--panel2);color:var(--text);border:1px solid var(--line2);padding:10px;margin-top:8px;resize:vertical}
+.vis.day{grid-template-columns:minmax(0,1fr) minmax(360px,620px)}
