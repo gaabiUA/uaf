@@ -338,6 +338,7 @@ ROUTES[''] = () => {
     <div class="segs">${steps.map((s, i) => `<i class="${i < done ? 'on' : s === next ? 'nx' : ''}" title="${esc(s.n + '. ' + s.event)}"></i>`).join('')}</div>
     <div class="row"><span>${done} étapes terminées sur ${steps.length} (${P(done, steps.length, 0)})</span>
       <span>${next ? `Prochaine étape : <b style="color:var(--text)">${esc(next.event)}</b> (n°${next.n})` : ''}</span></div>
+    ${liveStrip()}
   </section>
   <div class="kpis">
     ${kpi(N(m.n_fighters), 'combattants licenciés', `${D.universesList.length} univers`)}
@@ -1181,7 +1182,7 @@ function route() {
 }
 
 function buildNav() {
-  $('#nav').innerHTML = PAGES.filter(g => !(STATIC && g.g === 'Gestion')).map(g => `<div class="ng">${g.g}</div>${g.items.map(([r, ic, l]) => `<a class="ni" data-r="${r}" href="#/${r}">${l}</a>`).join('')}`).join('');
+  $('#nav').innerHTML = PAGES.filter(g => !(STATIC && g.g === 'Gestion')).map(g => `<div class="ng">${g.g}</div>${g.items.map(([r, ic, l]) => `<a class="ni${r === 'orga' && STATIC ? ' livenav' : ''}" data-r="${r}" href="#/${r}">${r === 'orga' && STATIC ? `<span class="ldot"></span>${l}` : l}</a>`).join('')}`).join('');
 }
 
 function setupSearch() {
@@ -1254,3 +1255,16 @@ async function load(url = '/api/data') {
   window.addEventListener('hashchange', route);
   route();
 })();
+
+// compétitions en cours : bandeau rouge « EN DIRECT » sur l'accueil
+function liveList() {
+  return (D.orga || []).filter(o => o.status === 'En cours' && o.season === D.meta.season && !/^(NEW|SEL|CAL|FIN|CER|NMR|PSP)-/.test(o.id) && o.data && o.data.format);
+}
+function liveStage(o) {
+  try { if (o.data.format === 'lp') return 'League Phase'; const st = compState(o.data); return st.champion ? 'Terminé' : st.stage || ''; } catch (e) { return ''; }
+}
+function liveStrip() {
+  const L = liveList();
+  if (!L.length) return '';
+  return `<div class="live">${L.map(o => `<a class="livebtn" href="#/orga/${encodeURIComponent(o.id)}"><span class="ldot"></span><b>En direct</b><span class="lname">${esc(o.comp)}</span><span class="lstage">${esc(liveStage(o))}</span><span class="lgo">Suivre →</span></a>`).join('')}</div>`;
+}

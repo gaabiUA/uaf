@@ -635,3 +635,15 @@ table.plan.cal th:nth-child(6){width:104px}
 table.plan input.bad{border-color:var(--bad,#ef5350)}
 .mline.team span{font-size:13px;line-height:1.5}
 .mline.team .tm{display:block;white-space:nowrap}
+/* En direct */
+@keyframes livepulse{0%{box-shadow:0 0 0 0 rgba(239,68,68,.7)}70%{box-shadow:0 0 0 7px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
+.ldot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ef4444;animation:livepulse 1.6s infinite;flex:none}
+.live{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.livebtn{display:flex;align-items:center;gap:12px;padding:11px 16px;background:linear-gradient(90deg,rgba(239,68,68,.18),rgba(239,68,68,.04) 70%);border:1px solid rgba(239,68,68,.45);border-left:4px solid #ef4444;color:var(--text);text-decoration:none}
+.livebtn:hover{text-decoration:none;background:linear-gradient(90deg,rgba(239,68,68,.28),rgba(239,68,68,.08) 70%)}
+.livebtn b{font:800 13px var(--cond);letter-spacing:.14em;text-transform:uppercase;color:#ef4444}
+.livebtn .lname{font:700 18px var(--cond);text-transform:uppercase;letter-spacing:.02em}
+.livebtn .lstage{color:var(--muted);font-size:13.5px}
+.livebtn .lgo{margin-left:auto;font:700 13px var(--cond);letter-spacing:.08em;text-transform:uppercase;color:#ef4444}
+#nav a.ni.livenav{color:#ff6b6b;font-weight:700;display:flex;align-items:center;gap:9px;background:rgba(239,68,68,.08)}
+#nav a.ni.livenav.on{color:#ff6b6b;border-left-color:#ef4444;background:rgba(239,68,68,.14)}
