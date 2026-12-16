@@ -247,6 +247,32 @@ function rowbars(list, o = {}) {
 }
 
 
+/* ───────────── temps des manches (combats en BO) ─────────────
+   Stockés dans la note du combat : « Manches : A 12' · B 34' · A 20' » (A / B = vainqueur de la manche). */
+function parseManches(note) {
+  const m = /Manches?\s*:\s*([^|]*)/i.exec(note || ''); if (!m) return [];
+  return [...m[1].matchAll(/\b([AB])\s*(\d+)/g)].map(x => ({ w: x[1], t: +x[2] }));
+}
+const manchesNote = list => (list.length ? 'Manches : ' + list.map(x => `${x.w} ${x.t}'`).join(' · ') : '');
+const mancheRow = (a, b) => `<div class="mrow"><span class="muted sm mi"></span><div class="seg sm"><button type="button" data-w="A">${esc(a)}</button><button type="button" data-w="B">${esc(b)}</button></div><input type="number" min="1" max="300" placeholder="min" class="mtm"></div>`;
+const mancheEditor = (a, b, n = 3) => `<details class="mtimes"><summary>⏱ Temps des manches</summary><div class="mrows">${Array.from({ length: n }, () => mancheRow(a, b)).join('')}</div><button type="button" class="btn ghost xs madd" data-a="${esc(a)}" data-b="${esc(b)}">+ manche</button></details>`;
+function readManches(root) {
+  if (!root) return [];
+  const rows = $$('.mrow', root).map(r => ({ w: r.querySelector('.seg .on')?.dataset.w, t: r.querySelector('.mtm').value })).filter(r => r.w || r.t);
+  if (rows.some(r => !r.w || !r.t)) throw new Error('Chaque manche notée doit avoir un vainqueur et une durée.');
+  return rows.map(r => ({ w: r.w, t: +r.t }));
+}
+// clic dans un éditeur de manches : choix du vainqueur, ajout d'une ligne ; renvoie true si le clic a été traité
+function mancheClick(e, onChange) {
+  const ed = e.target.closest('.mtimes'); if (!ed) return false;
+  const btn = e.target.closest('.mrow .seg button');
+  if (btn) { $$('button', btn.parentNode).forEach(b => b.classList.toggle('on', b === btn)); onChange && onChange(ed); return true; }
+  const add = e.target.closest('.madd');
+  if (add) { $('.mrows', ed).insertAdjacentHTML('beforeend', mancheRow(add.dataset.a, add.dataset.b)); return true; }
+  return e.target.closest('summary') ? false : true;
+}
+const manchesLine = f => { const l = parseManches(f?.note); return l.length ? `<div class="muted sm mtl">⏱ ${l.map(x => `${esc((x.w === 'A' ? f.a : f.b).split(' ')[0])} ${x.t}′`).join(' · ')}</div>` : ''; };
+
 /* ───────────── pronostic & barème ───────────── */
 const mean = a => (a && a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
 const h2hOf = (a, b) => {
@@ -1099,8 +1125,9 @@ ROUTES.saisie = () => {
     const scoreBox = () => {
       const m = SAISIE.mode, box = $('#sScoreBox');
       box.innerHTML = m === 'm' ? `<input id="sMin" type="number" min="0" max="999" placeholder="26"> <span class="muted">minutes</span>`
-        : m === 's' ? `<input id="sSa" type="number" min="0" max="20" placeholder="2"> <span class="muted">–</span> <input id="sSb" type="number" min="0" max="20" placeholder="0"> <span class="muted">manches (A – B)</span>` : '<span class="muted">pas de score noté</span>';
+        : m === 's' ? `<input id="sSa" type="number" min="0" max="20" placeholder="2"> <span class="muted">–</span> <input id="sSb" type="number" min="0" max="20" placeholder="0"> <span class="muted">manches (A – B)</span>${mancheEditor('A', 'B')}` : '<span class="muted">pas de score noté</span>';
       $$('input', box).forEach(i => i.addEventListener('input', preview));
+      box.onclick = e => void mancheClick(e, ed => { try { const l = readManches(ed); if (l.length) { $('#sSa').value = l.filter(x => x.w === 'A').length; $('#sSb').value = l.filter(x => x.w === 'B').length; preview(); } } catch (err) { /* ligne incomplète */ } });
     };
     const score = () => {
       if (SAISIE.mode === 'm') { const x = v('sMin'); return x ? `${+x}m` : ''; }
@@ -1143,7 +1170,9 @@ ROUTES.saisie = () => {
     $('#sMode').onclick = e => { const b = e.target.closest('button'); if (!b) return; SAISIE.mode = b.dataset.v; setSeg($('#sMode'), SAISIE.mode); scoreBox(); preview(); };
     $$('.saisie input').forEach(i => i.addEventListener('input', preview));
     $('#sSave').onclick = async () => {
-      const body = { season: v('sSeason'), comp: v('sComp'), phase: v('sPhase'), date: v('sDate'), a: v('sA'), b: v('sB'), result: res, score: score(), arena: v('sArena'), note: v('sNote') };
+      let man = [];
+      try { man = SAISIE.mode === 's' ? readManches($('#sScoreBox .mtimes')) : []; } catch (err) { return toast(err.message, true); }
+      const body = { season: v('sSeason'), comp: v('sComp'), phase: v('sPhase'), date: v('sDate'), a: v('sA'), b: v('sB'), result: res, score: score(), arena: v('sArena'), note: [manchesNote(man), v('sNote')].filter(Boolean).join(' | ') };
       if (!body.a || !body.b || !body.comp || !res) return toast('Il manque la compétition, un combattant ou le résultat.', true);
       if ($('#sPreview .warn') && !confirmBox.ok) { confirmBox.ok = true; $('#sMsg').textContent = 'Il y a des avertissements : reclique pour enregistrer quand même.'; return; }
       confirmBox.ok = false;

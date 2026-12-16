@@ -694,3 +694,14 @@ details.past>summary:hover{color:var(--text)}
 details.past[open]>summary{color:var(--accent)}
 .pastr{margin-top:10px}
 .pastr h3{font:700 13px var(--cond);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+
+/* temps des manches */
+details.mtimes{margin-top:8px}
+details.mtimes>summary{cursor:pointer;font:700 12px var(--cond);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+details.mtimes .mrow{display:flex;align-items:center;gap:8px;margin-top:6px;counter-increment:man}
+details.mtimes .mrows{counter-reset:man}
+details.mtimes .mi::before{content:"M" counter(man)}
+details.mtimes .mtm{width:70px}
+.mtl{margin-top:4px}
+.scorebox{flex-wrap:wrap}
+.scorebox details.mtimes{flex-basis:100%}

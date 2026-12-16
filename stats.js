@@ -62,7 +62,7 @@ ROUTES.records = (_, q) => {
   // durées
   const timed = fs.map(f => ({ f, t: minutes(f.score) })).filter(x => x.t != null);
   const fastest = timed.filter(x => !x.f.draw).sort((a, b) => a.t - b.t || a.f.ord - b.f.ord);
-  const longest = timed.slice().sort((a, b) => b.t - a.t || a.f.ord - b.f.ord);
+  const longest = timed.filter(x => !x.f.draw).sort((a, b) => b.t - a.t || a.f.ord - b.f.ord);
   const tRow = (x, i) => `<tr><td class="n">${i + 1}</td><td>${fline(x.f)}</td><td class="n"><b>${x.t} min</b></td><td class="muted sm">${fdesc(x.f)}</td></tr>`;
   // upsets et dominations
   const ups = fs.filter(f => winP(f) != null).sort((a, b) => winP(a) - winP(b));

@@ -812,14 +812,14 @@ function matchRow(m, kind, can) {
   const form = !f && can && m.a && m.b ? (kind === 'pool'
     ? `<div class="mres" data-kind="pool"><div class="seg sm"><button data-v="A">${esc(m.a.split(' ')[0])}</button><button data-v="N">Nul</button><button data-v="B">${esc(m.b.split(' ')[0])}</button></div><input type="number" min="1" max="200" placeholder="min" class="mmin"><button class="btn sm go">OK</button></div>`
     : kind === 'team' ? `<div class="mres" data-kind="team"><input type="number" min="0" max="20" class="ma" placeholder="A"> – <input type="number" min="0" max="20" class="mb" placeholder="B"><span class="muted sm">adversaires éliminés</span><button class="btn sm go">OK</button></div>`
-    : `<div class="mres" data-kind="bo"><input type="number" min="0" max="20" class="ma" placeholder="${esc(m.a.split(' ')[0])}"> – <input type="number" min="0" max="20" class="mb" placeholder="${esc(m.b.split(' ')[0])}"><span class="muted sm">manches</span><button class="btn sm go">OK</button></div>`) : '';
+    : `<div class="mres" data-kind="bo"><input type="number" min="0" max="20" class="ma" placeholder="${esc(m.a.split(' ')[0])}"> – <input type="number" min="0" max="20" class="mb" placeholder="${esc(m.b.split(' ')[0])}"><span class="muted sm">manches</span><button class="btn sm go">OK</button></div>${mancheEditor(m.a.split(' ')[0], m.b.split(' ')[0])}`) : '';
   return `<div class="match ${f ? 'played' : ''}" data-phase="${esc(m.phase)}" data-a="${esc(m.a || '')}" data-b="${esc(m.b || '')}">
     ${m.lab ? `<div class="mlab">${esc(m.lab)}</div>` : ''}
     <div class="mline ${isTeam(m.a) || isTeam(m.b) ? 'team' : ''}"><span class="${f && !f.draw && f.winner === m.a ? 'won' : ''}">${m.a ? tName(m.a) : `<span class="muted">${m.bye ? 'exempt' : 'à déterminer'}</span>`}</span>
       <span class="mp" ${m.a && m.b ? 'title="Ouvrir la fiche face-à-face"' : ''}>${p != null ? `${Math.round(100 * p)}–${Math.round(100 * (1 - p))}` : 'vs'}</span>
       <span class="${f && !f.draw && f.winner === m.b ? 'won' : ''}" style="text-align:right">${m.b ? tName(m.b) : `<span class="muted">${m.bye ? 'exempt' : 'à déterminer'}</span>`}</span></div>
     ${!f && isTeam(m.a) && members(m.a).length > 2 && m.b && m.a ? (() => { const F = teamForecast(m.a, m.b); return F?.best ? `<div class="muted sm" style="margin-top:4px">Score le plus probable : ${esc(F.best)} (${Math.round(100 * F.dist[F.best])} %)</div>` : ''; })() : ''}
-    ${res ? `<div class="mout">${res}</div>` : form}</div>`;
+    ${res ? `<div class="mout">${res}</div>${manchesLine(f)}` : form}</div>`;
 }
 
 /* ───────── tours déjà joués + compétitions passées (lecture seule) ───────── */
@@ -1027,11 +1027,12 @@ function bindOrga(o, cfg, st, can) {
   const ml = $('#mlist');
   if (ml) {
     ml.addEventListener('click', async e => {
+      if (mancheClick(e, ed => { const r = ed.closest('.match')?.querySelector('.mres'); try { const l = readManches(ed); if (r && l.length) { r.querySelector('.ma').value = l.filter(x => x.w === 'A').length; r.querySelector('.mb').value = l.filter(x => x.w === 'B').length; } } catch (err) { /* ligne incomplète */ } })) return;
       const seg = e.target.closest('.seg button');
       if (seg) { $$('button', seg.parentNode).forEach(b => b.classList.toggle('on', b === seg)); return; }
       const go = e.target.closest('.go'); if (!go) return;
       const box = go.closest('.match'), r = box.querySelector('.mres'), a = box.dataset.a, b = box.dataset.b, phase = box.dataset.phase;
-      let result, score = '';
+      let result, score = '', note = '';
       if (r.dataset.kind === 'pool') {
         result = r.querySelector('.seg .on')?.dataset.v; const mn = r.querySelector('.mmin').value;
         if (!result) return toast('Choisis le vainqueur (ou nul).', true);
@@ -1041,14 +1042,16 @@ function bindOrga(o, cfg, st, can) {
         if (x === '' || y === '' || Math.max(+x, +y) !== n || Math.min(+x, +y) >= n) return toast(`Le vainqueur élimine les ${n} adversaires : un score doit valoir ${n}, l’autre moins.`, true);
         result = +x > +y ? 'A' : 'B'; score = `${+x}/${+y}`;
       } else {
+        let man; try { man = readManches(box.querySelector('.mtimes')); } catch (err) { return toast(err.message, true); }
+        if (man.length) { r.querySelector('.ma').value = man.filter(q => q.w === 'A').length; r.querySelector('.mb').value = man.filter(q => q.w === 'B').length; note = manchesNote(man); }
         const x = r.querySelector('.ma').value, y = r.querySelector('.mb').value;
         if (x === '' || y === '' || +x === +y) return toast('Entre les manches gagnées par chacun (pas d’égalité en BO3).', true);
-        if (Math.abs(x - y) < 2 && !go.classList.contains('sure')) { go.classList.add('sure'); go.textContent = 'Écart de 1 : une manche ≥ 60 min ? Reclique'; return; }
+        if (Math.abs(x - y) < 2 && !man.some(q => q.t >= 60) && !go.classList.contains('sure')) { go.classList.add('sure'); go.textContent = 'Écart de 1 : une manche ≥ 60 min ? Reclique'; return; }
         result = +x > +y ? 'A' : 'B'; score = `${+x}/${+y}`;
       }
       busy(go);
       try {
-        await api('/api/fights/add', { season: cfg.season, comp: cfg.comp, phase, date: today(), a, b, result, score, arena: cfg.arena || '', note: '' });
+        await api('/api/fights/add', { season: cfg.season, comp: cfg.comp, phase, date: today(), a, b, result, score, arena: cfg.arena || '', note });
         await load('/api/data'); toast(`Résultat enregistré : ${a} vs ${b}`); route();
       } catch (err) { toast('Échec : ' + err.message, true); go.disabled = false; go.textContent = 'OK'; }
     });
