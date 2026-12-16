@@ -25,7 +25,7 @@ const chip = u => `<span class="chip" style="--c:${uc(u)}"><i></i>${esc(u)}</spa
 
 // site public (GitHub Pages) : lecture seule, données dans data.json, pas d'organisation
 const STATIC = !!window.UAF_STATIC;
-const ADMIN_ROUTES = ['orga', 'saisie', 'controle', 'publier'];
+const ADMIN_ROUTES = ['saisie', 'controle', 'publier'];
 let D = null;           // données
 let VIEW = null;        // conteneur
 
@@ -291,6 +291,7 @@ const PAGES = [
 const ROUTES = {};
 
 function setView(html, after) {
+  if (STATIC) html = html.replace(/>Organisation<\/a>/g, '>En direct</a>').replace(/Le résultat est écrit dans l’Historique des combats[^.]*\.\s*/g, '');
   VIEW.innerHTML = html;
   window.scrollTo(0, 0);
   if (after) after();

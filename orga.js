@@ -524,6 +524,15 @@ function suggestParticipants(code, season) {
 function stepAction(s, can) {
   const t = stepType(s), cur = curStep(), n = +s.n, season = D.meta.season;
   const o = s.code && (D.orga || []).find(x => x.id === orgaId(s.code, season));
+  if (STATIC) {   // site public : seulement « Suivre » / « Voir » sur ce qui existe déjà
+    const has = id => (D.orga || []).some(x => x.id === id);
+    if (o) return `<a class="btn ${o.status === 'Terminée' ? 'ghost' : ''} sm" href="#/orga/${enc(o.id)}">${o.status === 'Terminée' ? 'Voir' : 'Suivre'}</a>`;
+    if (t === 'nmr' && has(orgaId('NMR', season))) return `<a class="btn ghost sm" href="#/orga/nmr">Voir</a>`;
+    if (t === 'ceremony' && has(orgaId('CER', season))) return `<a class="btn ghost sm" href="#/orga/ceremonie">Voir</a>`;
+    if (t === 'announce-sel' && (D.orga || []).some(x => x.id.startsWith('SEL-') && x.season === season)) return `<a class="btn ghost sm" href="#/orga/selections">Voir</a>`;
+    if ((s.code === 'LC' || s.code === 'LSC') && (D.orga || []).some(x => x.id.startsWith(s.code + '-') && x.season === season)) return `<a class="btn sm" href="#/orga/${s.code.toLowerCase()}">Suivre</a>`;
+    return n < cur ? '<span class="muted sm">Fait</span>' : '';
+  }
   if (o) return `<a class="btn ${n === cur ? '' : 'ghost'} sm" href="#/orga/${enc(o.id)}">${o.status === 'Terminée' ? 'Voir' : 'Ouvrir'}</a>`;
   if (t === 'nmr') { const done = (D.orga || []).find(x => x.id === orgaId('NMR', season)); if (done) return `<a class="btn ${n === cur ? '' : 'ghost'} sm" href="#/orga/nmr">Voir</a>`; }
   if (t === 'ceremony' && (D.orga || []).find(x => x.id === orgaId('CER', season))) return `<a class="btn ghost sm" href="#/orga/ceremonie">Voir</a> <a class="btn ${(D.orga || []).some(x => x.id === orgaId('FIN', season)) ? 'ghost' : ''} sm" href="#/orga/fin">Fin de saison</a>${(D.orga || []).some(x => x.id === orgaId('FIN', season)) ? ' <a class="btn sm" href="#/orga/plan">Calendrier suivant</a>' : ''}`;
@@ -543,7 +552,9 @@ function stepAction(s, can) {
 }
 
 ROUTES.orga = ([id, tab]) => {
-  const list = D.orga || [], g = D.meta.google, can = g && g.configured;
+  const list = D.orga || [], g = D.meta.google, can = !STATIC && g && g.configured;
+  if (STATIC && ['new', 'fin', 'plan', 'annonce', 'psp'].includes(id)) { location.hash = '#/orga'; return; }
+  if (STATIC && id && !['nmr', 'ceremonie', 'selections', 'lc', 'lsc'].includes(id) && !list.some(o => o.id === id)) { location.hash = '#/orga'; return; }
   if (id === 'new') return newCompPage(+tab, can);
   if (id === 'nmr') return nmrPage(can);
   if (id === 'ceremonie') return ceremonyPage(can);
@@ -557,8 +568,8 @@ ROUTES.orga = ([id, tab]) => {
   if (id) return tab === 'favoris' ? favorisPage(list.find(o => o.id === id)) : orgaPage(list.find(o => o.id === id), can);
   const steps = D.calendar.steps || [], cur = curStep(), uafSeason = D.meta.season, uafId = orgaId('UAF', uafSeason);
   const curS = steps.find(s => +s.n === cur);
-  setView(`${head('Organisation', `Saison ${esc(D.meta.season || '')} : le Calendrier décide de l’étape en cours. Chaque étape se crée, se joue et se clôture ici ; à la fin d’une étape, le Calendrier passe tout seul à la suivante.`)}
-    ${can ? '' : `<div class="card" style="border-left:5px solid var(--bad);margin-bottom:16px"><b>Liaison Google Sheets inactive.</b> <span class="muted">Lecture seule.</span></div>`}
+  setView(`${head(STATIC ? 'En direct' : 'Organisation', STATIC ? `Saison ${esc(D.meta.season || '')} : les compétitions en cours et terminées, avec les poules, les tableaux et les cotes des favoris. Mis à jour à chaque publication (${esc(D.meta.published_at || '')}).` : `Saison ${esc(D.meta.season || '')} : le Calendrier décide de l’étape en cours. Chaque étape se crée, se joue et se clôture ici ; à la fin d’une étape, le Calendrier passe tout seul à la suivante.`)}
+    ${can || STATIC ? '' : `<div class="card" style="border-left:5px solid var(--bad);margin-bottom:16px"><b>Liaison Google Sheets inactive.</b> <span class="muted">Lecture seule.</span></div>`}
     ${curS ? `<section class="hero"><div class="eyebrow">Étape ${cur} / ${steps.length} · ${esc(TYPE_LAB[stepType(curS)])}</div><h1>${esc(curS.event)}</h1>
       <div class="row"><span>${esc(curS.desc || '')}</span><span>${stepAction(curS, can)}</span></div></section>` : ''}
     <section class="card"><div class="chead"><h2>Calendrier de la saison</h2>${can ? `<span>${cur > 1 ? `<button class="btn ghost sm" id="stepBack">← Étape précédente</button>` : ''} ${cur < steps.length ? `<button class="btn ghost sm" id="stepNext">Étape suivante →</button>` : ''}</span>` : ''}</div>
@@ -2242,3 +2253,6 @@ ROUTES.publier = async () => {
   });
 };
 PAGES.find(g => g.g === 'Gestion')?.items.push(['publier', '', 'Publier le site']);
+
+// site public : « En direct » dans le menu Compétitions (l'Organisation reste réservée à l'admin)
+if (STATIC) PAGES.find(g => g.g === 'Compétitions')?.items.unshift(['orga', '', 'En direct']);
