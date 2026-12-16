@@ -686,3 +686,11 @@ table.uvu td .sm{font-size:11px}
 .dc-e{background:#2b2d31;border-left:4px solid #888;border-radius:4px;padding:8px 12px;margin:6px 0;line-height:1.45}
 .dc-t{display:block;color:#fff;margin-bottom:4px}
 .dc-hr{border:0;border-top:1px dashed #555;margin:10px 0}
+
+/* tours déjà joués */
+details.past{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+details.past>summary{cursor:pointer;font:700 13px var(--cond);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+details.past>summary:hover{color:var(--text)}
+details.past[open]>summary{color:var(--accent)}
+.pastr{margin-top:10px}
+.pastr h3{font:700 13px var(--cond);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}

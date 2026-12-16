@@ -531,6 +531,7 @@ function stepAction(s, can) {
     if (t === 'ceremony' && has(orgaId('CER', season))) return `<a class="btn ghost sm" href="#/orga/ceremonie">Voir</a>`;
     if (t === 'announce-sel' && (D.orga || []).some(x => x.id.startsWith('SEL-') && x.season === season)) return `<a class="btn ghost sm" href="#/orga/selections">Voir</a>`;
     if ((s.code === 'LC' || s.code === 'LSC') && (D.orga || []).some(x => x.id.startsWith(s.code + '-') && x.season === season)) return `<a class="btn sm" href="#/orga/${s.code.toLowerCase()}">Suivre</a>`;
+    if (n <= cur && histHas(s)) return `<a class="btn ghost sm" href="#/orga/hist/${enc(histName(s))}">Voir</a>`;
     return n < cur ? '<span class="muted sm">Fait</span>' : '';
   }
   if (o) return `<a class="btn ${n === cur ? '' : 'ghost'} sm" href="#/orga/${enc(o.id)}">${o.status === 'Terminée' ? 'Voir' : 'Ouvrir'}</a>`;
@@ -539,6 +540,7 @@ function stepAction(s, can) {
   if (t === 'psp' && (n <= cur)) return `<a class="btn ${n === cur ? '' : 'ghost'} sm" href="#/orga/psp">${n === cur ? 'Ouvrir' : 'Voir'}</a>`;
   if (t === 'announce-sel' && n <= cur) return `<a class="btn ${n === cur ? '' : 'ghost'} sm" href="#/orga/selections">${n === cur ? 'Ouvrir' : 'Voir'}</a>`;
   if (t === 'announce-new' && n <= cur) return `<a class="btn ${n === cur ? '' : 'ghost'} sm" href="#/orga/annonce">${n === cur ? 'Ouvrir' : 'Voir'}</a>`;
+  if (n < cur && histHas(s)) return `<a class="btn ghost sm" href="#/orga/hist/${enc(histName(s))}">Voir</a>`;
   if (n < cur) return '<span class="muted sm">Fait</span>';
   if (n > cur) return '';
   if (!can) return '<span class="muted sm">Liaison inactive</span>';
@@ -554,7 +556,8 @@ function stepAction(s, can) {
 ROUTES.orga = ([id, tab]) => {
   const list = D.orga || [], g = D.meta.google, can = !STATIC && g && g.configured;
   if (STATIC && ['new', 'fin', 'plan', 'annonce', 'psp'].includes(id)) { location.hash = '#/orga'; return; }
-  if (STATIC && id && !['nmr', 'ceremonie', 'selections', 'lc', 'lsc'].includes(id) && !list.some(o => o.id === id)) { location.hash = '#/orga'; return; }
+  if (STATIC && id && !['nmr', 'ceremonie', 'selections', 'lc', 'lsc', 'hist'].includes(id) && !list.some(o => o.id === id)) { location.hash = '#/orga'; return; }
+  if (id === 'hist') return histPage(tab);
   if (id === 'new') return newCompPage(+tab, can);
   if (id === 'nmr') return nmrPage(can);
   if (id === 'ceremonie') return ceremonyPage(can);
@@ -819,6 +822,64 @@ function matchRow(m, kind, can) {
     ${res ? `<div class="mout">${res}</div>` : form}</div>`;
 }
 
+/* ───────── tours déjà joués + compétitions passées (lecture seule) ───────── */
+function pastRounds(rounds, kind = 'pool') {
+  if (!rounds.length) return '';
+  return `<details class="past"><summary>${rounds.length === 1 ? '1 tour joué' : rounds.length + ' tours joués'} · voir les combats</summary>${rounds.slice().reverse().map(r => `<div class="pastr"><h3>${esc(r.t)}</h3><div class="matches">${r.ms.map(m => matchRow(m, kind, false)).join('')}</div></div>`).join('')}</details>`;
+}
+function pastToursHtml(st) {
+  if (!st.G.length) return '';
+  const cur = st.matches.length ? st.curTour : null;
+  const done = st.tours.filter(t => t.started && t !== cur);
+  if (!done.length) return '';
+  return `<section class="card mt"><div class="chead"><h2>Tours de poule joués</h2></div>${done.slice().reverse().map(t => `<details class="past" ${t === done[done.length - 1] ? 'open' : ''}><summary>Tour ${t.t}</summary>
+    <div class="grid g2">${st.G.map(g => `<div><h3 class="sm muted">Poule ${esc(g)}</h3><div class="matches">${t.groups[g].map(m => matchRow(m, 'pool', false)).join('')}</div></div>`).join('')}</div></details>`).join('')}</section>`;
+}
+const histName = s => (s.code === 'LP' ? 'League Phase' : s.event);
+function histFights(name, season = D.meta.season) {
+  return D.fights.filter(f => f.season === season && (name === 'League Phase' ? /League Div \d+$/.test(f.comp || '') : f.comp === name)).slice().reverse();
+}
+const histHas = s => s.code && s.code !== '—' && histFights(histName(s)).length > 0;
+function histPage(name) {
+  name = name || ''; const season = D.meta.season, all = histFights(name, season);
+  const back = `<div class="crumbs"><a href="#/orga">Organisation</a> › ${esc(name)} ${esc(season)}</div>`;
+  if (!all.length) return setView(back + head(esc(name), 'Aucun combat enregistré pour cette compétition cette saison.'));
+  const pal = D.palmares.find(p => String(p.Saison) === season && p['Compétition'] === name);
+  const comps = uniq(all.map(f => f.comp));
+  const block = comp => {
+    const fs = all.filter(f => f.comp === comp), phases = uniq(fs.map(f => f.phase || ''));
+    const m = f => ({ phase: f.phase, a: f.a, b: f.b, fight: f });
+    const out = [];
+    // ligue (journées J1, J2…)
+    const J = phases.filter(p => /^J\d+$/.test(p));
+    if (J.length) {
+      const names = uniq(fs.filter(f => /^J\d+$/.test(f.phase || '')).flatMap(f => [f.a, f.b]));
+      const table = lpStandings({ names, comp }, fs);
+      out.push(`<table class="t pool"><thead><tr><th>#</th><th>Combattant</th><th class="n">J</th><th class="n">Pts</th><th class="n">Diff</th><th class="n">V-N-D</th></tr></thead><tbody>${table.map((r, i) => `<tr><td>${i + 1}</td><td><div class="who">${av(r.name, 22)}${fl(r.name)}</div></td><td class="n">${r.j}</td><td class="n"><b>${r.pts}</b></td><td class="n">${r.diff > 0 ? '+' : ''}${r.diff}</td><td class="n">${wdl(r.w, r.d, r.l)}</td></tr>`).join('')}</tbody></table>`);
+      out.push(pastRounds(J.sort((a, b) => +a.slice(1) - +b.slice(1)).map(p => ({ t: p, ms: fs.filter(f => f.phase === p).map(m) }))));
+    }
+    // poules « Poule A - Tour 1 »
+    const G = uniq(phases.map(p => /^Poule (\S+) - Tour \d+$/.exec(p)?.[1]).filter(Boolean)).sort();
+    if (G.length) {
+      const cfg = { groups: Object.fromEntries(G.map(g => [g, uniq(fs.filter(f => (f.phase || '').startsWith(`Poule ${g} - `)).flatMap(f => [f.a, f.b]))])) };
+      out.push(`<div class="grid g4 pools">${G.map(g => `<section class="card"><div class="chead"><h2>Poule ${esc(g)}</h2></div><table class="t pool"><thead><tr><th>#</th><th>Combattant</th><th class="n">Pts</th><th class="n">Diff</th><th class="n">V-N-D</th></tr></thead><tbody>${standings(cfg, g, fs).map((r, i) => `<tr><td>${i + 1}</td><td><div class="who">${av(r.name, 22)}${fl(r.name)}</div></td><td class="n"><b>${r.pts}</b></td><td class="n">${r.diff > 0 ? '+' : ''}${r.diff}</td><td class="n">${wdl(r.w, r.d, r.l)}</td></tr>`).join('')}</tbody></table></section>`).join('')}</div>`);
+      const T = uniq(phases.map(p => /^Poule \S+ - Tour (\d+)$/.exec(p)?.[1]).filter(Boolean)).sort((a, b) => a - b);
+      out.push(pastRounds(T.map(t => ({ t: `Tour ${t}`, ms: fs.filter(f => new RegExp(`^Poule \\S+ - Tour ${t}$`).test(f.phase || '')).map(m) }))));
+    }
+    // tableau final
+    const KOp = KO_ALL.filter(k => phases.includes(k));
+    if (KOp.length) out.push(`<div class="bracket bh" style="grid-template-columns:repeat(${KOp.length},minmax(0,1fr))">${KOp.map(k => `<h3>${k}</h3>`).join('')}</div><div class="bracket" style="grid-template-columns:repeat(${KOp.length},minmax(0,1fr))">${KOp.map(k => `<div class="bcol">${fs.filter(f => f.phase === k).map(f => matchRow(m(f), 'bo', false)).join('')}</div>`).join('')}</div>`);
+    // le reste (Play-In, play-off, repêchages, phases nommées autrement)
+    const other = phases.filter(p => !/^J\d+$/.test(p) && !/^Poule \S+ - Tour \d+$/.test(p) && !KOp.includes(p));
+    if (other.length) out.push(pastRounds(other.map(p => ({ t: p || 'Sans phase', ms: fs.filter(f => (f.phase || '') === p).map(m) })), 'bo'));
+    return `<section class="card mt"><div class="chead"><h2>${esc(comp)}</h2><span class="muted sm">${fs.length} combats</span></div>${out.join('')}</section>`;
+  };
+  setView(`${back}<section class="hero"><div class="eyebrow">${esc(name)} · ${esc(season)}</div><h1>${pal?.winner ? 'Terminée' : 'Résultats'}</h1>
+      <div class="row"><span>${all.length} combats · jouée avant le suivi dans le viewer : résultats tirés de l’Historique</span></div></section>
+    ${pal?.winner ? `<section class="banner" style="--c:var(--accent)"><div class="lead">${D.fBy.has(pal.winner) ? av(pal.winner, 70) : ''}<div><div class="eyebrow" style="font:700 13px var(--cond);letter-spacing:.2em;color:var(--accent)">VAINQUEUR</div><h1>${esc(pal.winner)}</h1>${pal.Finaliste ? `<div class="muted">Finaliste : ${D.fBy.has(pal.Finaliste) ? fl(pal.Finaliste) : esc(pal.Finaliste)}</div>` : ''}</div></div></section>` : ''}
+    ${comps.map(block).join('')}`);
+}
+
 function orgaPage(o, can) {
   if (!o) return setView(head('Compétition introuvable', '<a href="#/orga">Retour</a>'));
   const cfg = o.data, st = compState(cfg);
@@ -856,6 +917,7 @@ function orgaPage(o, can) {
         ${st.matches.length ? `<section class="card"><div class="chead"><h2>À jouer · ${esc(st.stage)}</h2>${editable && can ? '<button class="btn ghost sm" id="editPairs">Modifier les affiches</button>' : ''}</div>
           <div class="matches" id="mlist">${st.matches.map(m => matchRow(m, m.phase.startsWith('Poule') ? 'pool' : cfg.team && !cfg.team.duo ? 'team' : 'bo', can)).join('')}</div>
           <p class="muted sm mt">Le résultat est écrit dans l’Historique des combats (date du jour, arène ${esc(cfg.arena || '—')}). Les chiffres entre les noms sont le pronostic du viewer.${cfg.team && !cfg.team.duo ? ` Par équipes : combats dans l’ordre de passage jusqu’à élimination d’une équipe ; score = adversaires éliminés (ex. ${cfg.team.size}/1). Chaque membre compte le combat dans son bilan.` : st.matches[0]?.phase.startsWith('Poule') ? ' Poules : un seul combat, la durée sert au départage (diff = 60 − minutes).' : ' BO3 : écart de 2 manches, ou 1 seule si une manche a dépassé 60 minutes.'}</p></section>` : ''}
+        ${pastToursHtml(st)}
         ${!st.matches.length && !st.champion ? `<section class="card next"><div class="chead"><h2>Prochaine étape</h2></div>
           <p style="margin-bottom:14px">${st.playin && !st.G.length ? (st.piDone ? (cfg.format === 'uaf' ? `Play-In terminé : les ${st.piWinners.length} vainqueurs vont en poules (4 poules suisses de 8, chapeaux par rang).${cfg.udp ? ` Les ${st.piLosers.length} perdants sont gardés pour l’Ultimate Dark Path.` : ' Les perdants sont éliminés.'}` : `Play-In terminé. Les ${st.piWinners.length} vainqueurs rejoignent les ${(cfg.acq || []).length} qualifiés de l’Admiral Cup : ${[...st.piWinners, ...(cfg.acq || [])].map(n => fl(n)).join(', ')}. Tire les 4 poules de 4 (chapeaux par rang, chacun contre chacun, les 2 premiers en quarts).`) : `Play-In en cours : ${st.pi.filter(m => m.fight).length}/${st.pi.length} combats joués (BO3).`) : st.pools && st.poolsDone && !cfg.r16 ? `Les poules sont finies. ${koList.length} qualifiés : ${koList.map(n => fl(n)).join(', ')}. Tire au sort le tableau (quarts en BO3, jamais deux qualifiés de la même poule au premier tour).` : st.usf && !st.brDone ? `Les ${st.brs.length} battle royales sont en cours : ${st.brs.filter(b => b.winner).length} terminée(s). Saisis les éliminations dans chaque battle royale ci-dessous.` : st.ko && !cfg.r16 ? `${koList.length} qualifiés : ${koList.map(n => fl(n)).join(', ')}. Tire au sort le tableau (${st.KO[0].toLowerCase()} en BO3).` : action ? (st.poolsDone ? (st.playoff.length ? 'Les play-off sont terminés : il reste à tirer au sort les 8es de finale.' : 'Les 4 tours de poules sont joués : on peut créer les play-off croisés (3e–6e et 4e–5e de deux poules voisines).') : `Tous les combats du tour ${st.nextTour - 1} sont joués. Tire le tour ${st.nextTour} : appariements suisses dans chaque poule (même niveau de points, jamais de revanche), modifiables avant le premier combat.`) : 'Rien à faire pour l’instant.'}</p>${action.replace('class="btn"', 'class="btn big"')}</section>` : ''}
         ${bracket ? `<section class="card mt"><div class="chead"><h2>Tableau final</h2>${cfg.r16 && !r16Started && can ? '<button class="btn ghost sm" id="redraw">Refaire le tirage</button>' : ''}</div>${bracket}</section>` : ''}
@@ -1765,7 +1827,7 @@ function lpPage(o, can, tab) {
       <div>${divs.map(d => `<section class="card" style="margin-bottom:16px"><div class="chead"><h2>${esc(d.title)}</h2><span class="muted sm">${d.done ? 'terminée' : `J${d.cur + 1} / ${d.rounds.length}`} · ${esc(d.arena || '')}</span></div>
         <table class="t pool"><thead><tr><th>#</th><th>Combattant</th><th class="n">J</th><th class="n">Pts</th><th class="n">Diff</th><th class="n">V-N-D</th><th></th></tr></thead><tbody>
         ${d.table.map((r, i) => `<tr><td>${i + 1}</td><td><div class="who">${av(r.name, 22)}${fl(r.name)}</div></td><td class="n">${r.j}</td><td class="n"><b>${r.pts}</b></td><td class="n">${r.diff > 0 ? '+' : ''}${r.diff}</td><td class="n">${wdl(r.w, r.d, r.l)}</td><td>${lpTag(st, d, i)}</td></tr>`).join('')}
-        </tbody></table></section>`).join('')}</div>
+        </tbody></table>${pastRounds(d.rounds.map((ms, k) => ({ t: `J${k + 1}`, ms })).filter(r => r.ms.some(m => m.fight)))}</section>`).join('')}</div>
       <div>
         ${pend.length ? `<section class="card"><div class="chead"><h2>À jouer</h2></div><div class="matches" id="mlist">${pend.map(m => `${matchRow({ ...m, lab: `${m.title} · ${m.phase}` }, 'pool', can).replace('<div class="match', `<div data-comp="${esc(m.comp)}" data-arena="${esc(m.arena || '')}" class="match`)}`).join('')}</div>
           <p class="muted sm mt">Un combat par affiche : vainqueur ou nul, et la durée (diff = 60 − minutes). La journée suivante s’affiche quand celle-ci est complète.</p></section>` : ''}
