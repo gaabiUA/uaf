@@ -2,7 +2,7 @@
    Côté admin (viewer local) : on choisit quelles émissions sont en ligne ; « Publier le site » les envoie. */
 'use strict';
 
-const AK = { debrief: 'Debrief', preview: 'Preview', ceremonie: 'Cérémonie', between: 'Between UAF', annonce: 'Annonce' };
+const AK = { debrief: 'Debrief', preview: 'Preview', ceremonie: 'Cérémonie', between: 'Between UAF', annonce: 'Annonce', commentary: 'Commentary' };
 const AFTER = { items: null, md: new Map() };
 async function afterList(force) {
   if (AFTER.items && !force) return AFTER.items;
@@ -37,7 +37,7 @@ function mdInline(s) {
 function mdRender(src) {
   const L = String(src || '').replace(/\r/g, '').split('\n'), out = [];
   let i = 0;
-  const isTable = k => /^\s*\|/.test(L[k] || '') && /^\s*\|?\s*:?-{2,}/.test(L[k + 1] || '');
+  const isTable = k => /^\s*\|/.test(L[k] || '') && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(L[k + 1] || '');
   while (i < L.length) {
     const l = L[i];
     if (!l.trim()) { i++; continue; }
