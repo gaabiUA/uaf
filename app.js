@@ -254,7 +254,7 @@ function parseManches(note) {
   return [...m[1].matchAll(/\b([AB])\s*(\d+)/g)].map(x => ({ w: x[1], t: +x[2] }));
 }
 const manchesNote = list => (list.length ? 'Manches : ' + list.map(x => `${x.w} ${x.t}'`).join(' · ') : '');
-const mancheRow = (a, b) => `<div class="mrow"><span class="muted sm mi"></span><div class="seg sm"><button type="button" data-w="A">${esc(a)}</button><button type="button" data-w="B">${esc(b)}</button></div><input type="number" min="1" max="300" placeholder="min" class="mtm"></div>`;
+const mancheRow = (a, b) => `<div class="mrow"><span class="muted sm mi"></span><div class="seg sm"><button type="button" data-w="A">${esc(a)}</button><button type="button" data-w="B">${esc(b)}</button></div><input type="number" min="1" max="300" placeholder="min" class="mtm"><button type="button" class="mdel" title="Retirer cette manche" aria-label="Retirer cette manche">×</button></div>`;
 const mancheEditor = (a, b, n = 3) => `<details class="mtimes"><summary>⏱ Temps des manches</summary><div class="mrows">${Array.from({ length: n }, () => mancheRow(a, b)).join('')}</div><button type="button" class="btn ghost xs madd" data-a="${esc(a)}" data-b="${esc(b)}">+ manche</button></details>`;
 function readManches(root) {
   if (!root) return [];
@@ -267,6 +267,8 @@ function mancheClick(e, onChange) {
   const ed = e.target.closest('.mtimes'); if (!ed) return false;
   const btn = e.target.closest('.mrow .seg button');
   if (btn) { $$('button', btn.parentNode).forEach(b => b.classList.toggle('on', b === btn)); onChange && onChange(ed); return true; }
+  const del = e.target.closest('.mdel');
+  if (del) { del.closest('.mrow').remove(); onChange && onChange(ed); return true; }
   const add = e.target.closest('.madd');
   if (add) { $('.mrows', ed).insertAdjacentHTML('beforeend', mancheRow(add.dataset.a, add.dataset.b)); return true; }
   return e.target.closest('summary') ? false : true;
