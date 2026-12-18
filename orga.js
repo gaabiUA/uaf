@@ -220,7 +220,38 @@ function uafState(cfg) {
 }
 
 /* ───────── simulation (top 10 des favoris) ───────── */
-function simulate(cfg, st, N = 3000) {
+/* Une seule simulation partagée par la page Compétition et l'onglet Favoris :
+   même nombre de tirages, tirage pseudo-aléatoire fixé par l'état de la compétition
+   (les chiffres ne bougent qu'avec un nouveau résultat, pas en rechargeant la page). */
+const SIM_N = 6000, _simCache = new Map();
+function simulate(cfg, st, N = SIM_N) {
+  const key = N + '|' + JSON.stringify(cfg) + '|' + JSON.stringify((st.fs || []).map(f => [f.phase, f.a, f.b, f.winner, f.draw, f.score]));
+  if (_simCache.has(key)) return _simCache.get(key);
+  let h = 2166136261; for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
+  const real = Math.random; Math.random = rng(h);
+  let res; try { res = simulateRaw(cfg, st, N); } finally { Math.random = real; }
+  if (_simCache.size > 20) _simCache.clear();
+  _simCache.set(key, res);
+  return res;
+}
+// encore en lice : une fois le tableau tiré, on retire les non-qualifiés et les battus du tableau
+function stillIn(cfg, st, sim) {
+  if (!cfg.r16 || !cfg.r16.length) return sim.filter(x => x.title > 0);
+  const inKO = new Set(cfg.r16.flat()), out = new Set();
+  for (const r of st.rounds || []) for (const m of r || []) if (m.fight && !m.fight.draw && m.fight.winner) [m.a, m.b].forEach(n => { if (n && n !== m.fight.winner) out.add(n); });
+  return sim.filter(x => inKO.has(x.name) && !out.has(x.name));
+}
+// colonne « prochaine étape » du top 10 : le tour qui suit celui en cours (8es → quarts → demies)
+function nextStage(cfg, st) {
+  if (!cfg.r16 || !cfg.r16.length) return st.ko ? 'sf' : 'r16';
+  const stages = ['r32', 'r16', 'qf', 'sf', 'final'].slice(5 - st.KO.length);
+  let r = 0; while (st.rounds[r] && st.rounds[r].length && st.rounds[r].every(m => m.fight)) r++;
+  const k = stages[r + 1];
+  return k && k !== 'final' ? k : 'sf';
+}
+const STAGE_LAB = { r32: '16es', r16: '8es', qf: 'Quarts', sf: 'Demies' };
+
+function simulateRaw(cfg, st, N = SIM_N) {
   const cache = new Map();
   const p1 = (a, b) => { const k = a + '|' + b; if (!cache.has(k)) { const A = D.fBy.get(a), B = D.fBy.get(b); cache.set(k, A && B ? proba(A, B).p : (teamProba(a, b) ?? 0.5)); } return cache.get(k); };
   const bo3 = (a, b) => { if (!b) return a; if (!a) return b; if (members(a).length > 2) return Math.random() < p1(a, b) ? a : b; const p = p1(a, b), q = p * p / (p * p + (1 - p) * (1 - p)); return Math.random() < q ? a : b; };
@@ -305,11 +336,11 @@ const orgaTabs = (o, cur) => `<div class="tabs" style="margin-top:-4px">${[['mai
 
 function favorisPage(o) {
   if (!o) return setView(head('Compétition introuvable', '<a href="#/orga">Retour</a>'));
-  const cfg = o.data, st = compState(cfg), N_ = 6000;
+  const cfg = o.data, st = compState(cfg), N_ = SIM_N;
   if (st.champion) return setView(`<div class="crumbs"><a href="#/orga">Organisation</a> › <a href="#/orga/${enc(o.id)}">${esc(o.comp)} ${esc(o.season)}</a> › Favoris</div>${orgaTabs(o, 'fav')}<p class="muted">Compétition terminée : vainqueur ${fl(st.champion)}.</p>`);
   if (compState(cfg).playin && !compState(cfg).G.length) return setView(`<div class="crumbs"><a href="#/orga">Organisation</a> › <a href="#/orga/${enc(o.id)}">${esc(o.comp)} ${esc(o.season)}</a> › Favoris</div>${orgaTabs(o, 'fav')}<p class="muted">Les pronostics s’affichent une fois les poules tirées, après le Play-In.</p>`);
-  const sim = simulate(cfg, st, N_), by = Object.fromEntries(sim.map(x => [x.name, x]));
-  const top = sim.filter(x => x.title > 0).slice(0, 12), maxT = Math.max(...top.map(x => x.title), 0.01);
+  const sim = simulate(cfg, st, N_), by = Object.fromEntries(sim.map(x => [x.name, x])), alive = stillIn(cfg, st, sim);
+  const top = alive.filter(x => x.title > 0).slice(0, 12), maxT = Math.max(...top.map(x => x.title), 0.01);
   // même règle : pas de 0 % / 100 % sans certitude (ici : déjà qualifié ou déjà éliminé dans le tableau réel)
   const inR16 = new Set((cfg.r16 || []).flat());
   const pf = (p, sure = false) => (sure ? '100 %' : p > 0.999 ? '> 99,9 %' : p < 0.001 ? (p > 0 ? '< 0,1 %' : '—') : (100 * p).toLocaleString('fr-FR', { maximumFractionDigits: p < 0.1 ? 1 : 0 }) + ' %');
@@ -317,7 +348,7 @@ function favorisPage(o) {
   const bars = top.map(x => `<div class="fbar"><span class="nm">${av(x.name, 22)}${fl(x.name)}</span><span class="tr"><i style="width:${100 * x.title / maxT}%;background:${uc(D.fBy.get(x.name)?.universe)}"></i></span><b>${pf(x.title)}</b></div>`).join('');
   const cols = [...['r32', 'r16', 'qf', 'sf', 'final'].slice(5 - st.KO.length), 'title'];
   const colLab = { r32: '16es', r16: '8es', qf: 'Quarts', sf: 'Demies', final: 'Finale', title: 'Titre' };
-  const path = sim.slice(0, 16).map(x => `<tr><td><div class="who">${av(x.name, 22)}${fl(x.name)}</div></td>${cols.map((k, r) => heat(x[k], r === 0 ? inR16.has(x.name) : (st.rounds[r - 1] || []).some(m => m.fight && m.fight.winner === x.name))).join('')}</tr>`).join('');
+  const path = alive.slice(0, 16).map(x => `<tr><td><div class="who">${av(x.name, 22)}${fl(x.name)}</div></td>${cols.map((k, r) => heat(x[k], r === 0 ? inR16.has(x.name) : (st.rounds[r - 1] || []).some(m => m.fight && m.fight.winner === x.name))).join('')}</tr>`).join('');
   let pools = '';
   if (st.usf && !st.brDone) {
     pools = `<div class="sect"><h2>Qui gagne chaque battle royale ?</h2><span>0 % seulement si éliminé, 100 % seulement si dernier debout</span></div>
@@ -935,7 +966,7 @@ function orgaPage(o, can, sel) {
   if (!sel || !P.some(p => p.key === sel && p.ms.length)) sel = cur;
   const ph = P.find(p => p.key === sel), past = sel !== cur;
   const sim = st.champion || (st.playin && !st.G.length) ? [] : simulate(cfg, st);
-  const top = sim.slice(0, 10);
+  const top = stillIn(cfg, st, sim).slice(0, 10), nxt = nextStage(cfg, st);
   const pos = i => (st.pools ? (i < st.q ? 'q' : 'out') : i < 2 ? 'q' : i < 6 ? 'po' : 'out');
   const tmax = past && ph?.kind === 'tour' ? ph.t : past && ph?.kind === 'pi' ? 0 : Infinity;
   const fsAt = tmax === Infinity ? st.fs : st.fs.filter(f => !/^Poule .+ - Tour \d+$/.test(f.phase || '') || tourOf(f.phase) <= tmax);
@@ -977,8 +1008,8 @@ function orgaPage(o, can, sel) {
         ${st.playoff.length && !st.matches.some(m => m.phase === PO) ? `<section class="card mt"><div class="chead"><h2>Play-off</h2></div><div class="matches">${st.playoff.map(m => matchRow(m, 'bo', false)).join('')}</div></section>` : ''}`}
       </div>
       <div>${top.length ? `<section class="card clickable" id="favCard" title="Voir le détail des favoris"><div class="chead"><h2>Top 10 des favoris</h2><a class="sm" href="#/orga/${enc(o.id)}/favoris">Détails →</a></div>
-        <table class="t"><thead><tr><th>Combattant</th><th class="n">Titre</th><th class="n">Finale</th><th class="n">${st.ko ? 'Demies' : '8es'}</th></tr></thead><tbody>
-        ${top.map(x => `<tr><td><div class="who">${av(x.name, 22)}${fl(x.name)}</div></td><td class="n"><b>${pctSafe(x.title, false, false)}</b></td><td class="n">${pctSafe(x.final, false, false)}</td><td class="n">${pctSafe(st.ko ? x.sf : x.r16, false, false)}</td></tr>`).join('')}
+        <table class="t"><thead><tr><th>Combattant</th><th class="n">Titre</th><th class="n">Finale</th><th class="n">${STAGE_LAB[nxt]}</th></tr></thead><tbody>
+        ${top.map(x => `<tr><td><div class="who">${av(x.name, 22)}${fl(x.name)}</div></td><td class="n"><b>${pctSafe(x.title, false, false)}</b></td><td class="n">${pctSafe(x.final, false, false)}</td><td class="n">${pctSafe(x[nxt], false, false)}</td></tr>`).join('')}
         </tbody></table><p class="muted sm mt">Chaque combat restant est joué au hasard selon le pronostic du Face-à-Face (BO3 : il faut 2 manches d’écart)${st.ko ? ', tirage du tableau compris' : st.pools ? ', poules et tirage des quarts compris' : ', tours suisses, play-off et tirage des 8es compris'}. Les chiffres bougent à chaque résultat.</p></section>` : ''}</div>
     </div>
     ${st.usf ? brSection(cfg, st, can) : ''}
